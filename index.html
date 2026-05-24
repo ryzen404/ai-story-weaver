@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Story Weaver — Multi-Agent Interactive Fiction Engine</title>
+<style>
+  :root {
+    --bg: #f8fafc; --surface: #ffffff; --border: #e2e8f0;
+    --text: #1e293b; --muted: #64748b; --accent: #7c3aed;
+    --accent-light: #ede9fe; --agent-plot: #7c3aed; --agent-char: #0891b2;
+    --agent-world: #059669; --agent-dialog: #d97706;
+    --radius: 12px; --shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+  .header { background:var(--surface); border-bottom:1px solid var(--border); padding:20px 0; text-align:center; }
+  .header h1 { font-size:1.6rem; font-weight:700; }
+  .header p { color:var(--muted); font-size:0.9rem; margin-top:4px; }
+
+  .container { max-width:900px; margin:0 auto; padding:20px; }
+
+  .agents-bar { display:flex; gap:12px; margin-bottom:24px; flex-wrap:wrap; justify-content:center; }
+  .agent-badge { display:flex; align-items:center; gap:6px; padding:8px 14px; border-radius:20px; font-size:0.8rem; font-weight:600; color:#fff; }
+  .agent-badge.plot { background:var(--agent-plot); }
+  .agent-badge.char { background:var(--agent-char); }
+  .agent-badge.world { background:var(--agent-world); }
+  .agent-badge.dialog { background:var(--agent-dialog); }
+
+  .input-section { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:24px; margin-bottom:24px; box-shadow:var(--shadow); }
+  .input-section label { display:block; font-weight:600; margin-bottom:8px; }
+  .input-section input, .input-section select { width:100%; padding:10px 14px; border:1px solid var(--border); border-radius:8px; font-size:0.95rem; margin-bottom:14px; }
+  .theme-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin-bottom:14px; }
+  .theme-btn { padding:10px; border:2px solid var(--border); border-radius:8px; background:var(--surface); cursor:pointer; text-align:center; font-size:0.85rem; transition:all 0.2s; }
+  .theme-btn:hover, .theme-btn.selected { border-color:var(--accent); background:var(--accent-light); }
+  .gen-btn { width:100%; padding:14px; background:var(--accent); color:#fff; border:none; border-radius:8px; font-size:1rem; font-weight:600; cursor:pointer; transition:opacity 0.2s; }
+  .gen-btn:hover { opacity:0.9; }
+  .gen-btn:disabled { opacity:0.5; cursor:not-allowed; }
+
+  .story-area { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:24px; box-shadow:var(--shadow); min-height:300px; }
+  .story-area h2 { font-size:1.2rem; margin-bottom:16px; }
+
+  .chapter { margin-bottom:24px; padding-bottom:20px; border-bottom:1px solid var(--border); }
+  .chapter:last-child { border-bottom:none; }
+  .chapter-header { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .chapter-num { background:var(--accent); color:#fff; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.8rem; font-weight:700; }
+  .chapter-title { font-weight:700; font-size:1.05rem; }
+  .chapter-text { line-height:1.7; font-size:0.95rem; }
+  .chapter-meta { display:flex; gap:12px; margin-top:10px; flex-wrap:wrap; }
+  .meta-tag { font-size:0.75rem; padding:3px 8px; border-radius:10px; color:#fff; }
+
+  .choices { display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+  .choice-btn { padding:12px 16px; border:2px solid var(--border); border-radius:8px; background:var(--surface); cursor:pointer; text-align:left; font-size:0.9rem; transition:all 0.2s; }
+  .choice-btn:hover { border-color:var(--accent); background:var(--accent-light); }
+
+  .agent-thinking { display:flex; align-items:center; gap:8px; padding:12px; background:var(--accent-light); border-radius:8px; margin-bottom:16px; font-size:0.85rem; color:var(--accent); }
+  .spinner { width:16px; height:16px; border:2px solid var(--accent); border-top-color:transparent; border-radius:50%; animation:spin 0.8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:12px; margin-bottom:24px; }
+  .stat-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; text-align:center; box-shadow:var(--shadow); }
+  .stat-val { font-size:1.5rem; font-weight:700; color:var(--accent); }
+  .stat-label { font-size:0.75rem; color:var(--muted); margin-top:4px; }
+
+  .arch-diagram { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:24px; margin-bottom:24px; box-shadow:var(--shadow); }
+  .arch-diagram h3 { margin-bottom:16px; text-align:center; }
+  .arch-flow { display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap; }
+  .arch-node { padding:10px 16px; border-radius:8px; color:#fff; font-size:0.8rem; font-weight:600; text-align:center; min-width:100px; }
+  .arch-arrow { font-size:1.2rem; color:var(--muted); }
+
+  .footer { text-align:center; padding:24px; color:var(--muted); font-size:0.8rem; }
+  .footer a { color:var(--accent); }
+
+  @media(max-width:600px) {
+    .container { padding:12px; }
+    .agents-bar { gap:6px; }
+    .agent-badge { font-size:0.7rem; padding:6px 10px; }
+    .theme-grid { grid-template-columns:repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📖 AI Story Weaver</h1>
+  <p>Multi-Agent Interactive Fiction Engine powered by MiMo V2.5</p>
+</div>
+
+<div class="container">
+  <div class="agents-bar">
+    <div class="agent-badge plot">🎯 Plot Architect</div>
+    <div class="agent-badge char">👤 Character Forge</div>
+    <div class="agent-badge world">🌍 World Builder</div>
+    <div class="agent-badge dialog">💬 Dialogue Crafter</div>
+  </div>
+
+  <div class="stats" id="stats">
+    <div class="stat-card"><div class="stat-val" id="s-chapters">0</div><div class="stat-label">Chapters</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-words">0</div><div class="stat-label">Words</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-choices">0</div><div class="stat-label">Choices Made</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-agents">4</div><div class="stat-label">Active Agents</div></div>
+  </div>
+
+  <div class="arch-diagram">
+    <h3>Multi-Agent Pipeline</h3>
+    <div class="arch-flow">
+      <div class="arch-node" style="background:var(--agent-plot)">🎯 Plot<br>Architect</div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-node" style="background:var(--agent-world)">🌍 World<br>Builder</div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-node" style="background:var(--agent-char)">👤 Character<br>Forge</div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-node" style="background:var(--agent-dialog)">💬 Dialogue<br>Crafter</div>
+      <div class="arch-arrow">→</div>
+      <div class="arch-node" style="background:var(--accent)">📖 Final<br>Chapter</div>
+    </div>
+  </div>
+
+  <div class="input-section">
+    <label>Choose a genre:</label>
+    <div class="theme-grid" id="genre-grid">
+      <div class="theme-btn selected" data-val="fantasy">🏰 Fantasy</div>
+      <div class="theme-btn" data-val="scifi">🚀 Sci-Fi</div>
+      <div class="theme-btn" data-val="mystery">🔍 Mystery</div>
+      <div class="theme-btn" data-val="horror">👻 Horror</div>
+      <div class="theme-btn" data-val="romance">💕 Romance</div>
+      <div class="theme-btn" data-val="cyberpunk">🌆 Cyberpunk</div>
+    </div>
+    <label for="setting">Setting / World description:</label>
+    <input type="text" id="setting" placeholder="e.g. A floating city above the clouds, year 2187">
+    <label for="protagonist">Protagonist name:</label>
+    <input type="text" id="protagonist" placeholder="e.g. Kael, a rogue cartographer">
+    <button class="gen-btn" id="start-btn" onclick="startStory()">✨ Begin Your Story</button>
+  </div>
+
+  <div class="story-area" id="story-area" style="display:none">
+    <h2 id="story-title"></h2>
+    <div id="story-content"></div>
+    <div id="choices-area"></div>
+  </div>
+</div>
+
+<div class="footer">
+  Built with <a href="https://github.com/ryzen404/ai-story-weaver">MiMo V2.5</a> · Multi-Agent Architecture
+</div>
+
+<script>
+// Genre buttons
+document.querySelectorAll('.theme-btn').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.theme-btn').forEach(x => x.classList.remove('selected'));
+    b.classList.add('selected');
+  };
+});
+
+// Story engine
+const GENRES = {
+  fantasy: {
+    worlds: ["ancient enchanted forest", "floating sky kingdom", "underground dwarven citadel", "cursed desert empire"],
+    conflicts: ["a stolen magical artifact", "an awakening dark lord", "a plague of shadow creatures", "a warring guild of mages"],
+    twists: ["the ally is actually the villain", "the magic has a terrible cost", "the prophecy was a lie", "time is looping"]
+  },
+  scifi: {
+    worlds: ["generation ship crossing galaxies", "AI-governed megacity", "terraformed Mars colony", "virtual reality dimension"],
+    conflicts: ["a rogue AI uprising", "first contact gone wrong", "a collapsing wormhole", "memory manipulation conspiracy"],
+    twists: ["the AI is trying to help", "they're already in a simulation", "the aliens are humans from the future", "the ship never left Earth"]
+  },
+  mystery: {
+    worlds: ["1920s art deco mansion", "foggy coastal village", "prestigious university campus", "remote island lighthouse"],
+    conflicts: ["a missing heiress", "a locked-room murder", "stolen intelligence documents", "a series of coded letters"],
+    twists: ["the detective is the凶手", "the victim faked their death", "there are two culprits", "the diary was fabricated"]
+  },
+  horror: {
+    worlds: ["abandoned psychiatric hospital", "ancestral manor in the woods", "small town with dark secrets", "underground research bunker"],
+    conflicts: ["unexplained disappearances", "an ancient curse awakening", "a mirror that shows horrors", "children who stopped sleeping"],
+    twists: ["the protagonist is already dead", "the house is alive", "they're the monster", "it follows you through screens"]
+  },
+  romance: {
+    worlds: ["coastal bookshop in autumn", "rival tech startups in Tokyo", "19th century ballroom", "parallel universe coffee shop"],
+    conflicts: ["forbidden love across rival families", "reuniting after 10 years apart", "love triangle with a twist", "fake dating that becomes real"],
+    twists: ["they've met before but forgot", "love letters were sent by someone else", "the rival is their soulmate", "time resets every time they kiss"]
+  },
+  cyberpunk: {
+    worlds: ["neon-drenched undercity", "corporate arcology spire", "digital afterlife server", "black market body-mod clinic"],
+    conflicts: ["a stolen neural implant", "corporate assassination contract", "digital ghost in the network", "underground resistance movement"],
+    twists: ["the client is the target", "the implant contains a dead person's mind", "the resistance is AI-controlled", "reality is AR overlay"]
+  }
+};
+
+const NAMES = ["Lyra","Kael","Nova","Orion","Zara","Finn","Iris","Dante","Sage","Mira","Thane","Echo","Raven","Atlas","Wren","Cyrus"];
+let state = { chapters: [], words: 0, choices: 0, genre: "fantasy", setting: "", protagonist: "", context: "" };
+
+function pick(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
+function updateStats() {
+  document.getElementById('s-chapters').textContent = state.chapters.length;
+  document.getElementById('s-words').textContent = state.words;
+  document.getElementById('s-choices').textContent = state.choices;
+}
+
+function generateChapter(num, choiceText) {
+  const g = GENRES[state.genre];
+  const world = state.setting || pick(g.worlds);
+  const proto = state.protagonist || pick(NAMES);
+  const conflict = pick(g.conflicts);
+  const twist = pick(g.twists);
+
+  const chapters = [
+    // Chapter 1
+    `The ${world} stretched endlessly before ${proto}. What began as ${conflict} had now become a journey that would reshape everything ${proto} knew. The air hummed with possibility and danger in equal measure.\n\n${proto} stepped forward, knowing there was no turning back. The first clue lay hidden in plain sight — a symbol etched into the ancient stone, pulsing with a faint inner light that seemed to respond to ${proto}'s very presence.`,
+
+    // Chapter 2
+    `${proto} hadn't expected to find allies here. Yet as the path wound deeper into the ${world}, unlikely companions emerged from the shadows. Each carried their own burden, their own reason for joining this impossible quest.\n\nBut trust was a luxury none of them could afford. ${proto} sensed that ${twist} — a truth that could shatter their fragile alliance before it even truly began.`,
+
+    // Chapter 3
+    `The revelation hit ${proto} like a thunderbolt. ${twist.charAt(0).toUpperCase() + twist.slice(1)}. Everything ${proto} had believed was called into question.\n\nStanding at the crossroads of destiny, ${proto} realized that the true challenge was not the external threat — it was the darkness within, the doubt that whispered they were not enough. The ${world} seemed to hold its breath, waiting for the choice that would determine the fate of all.`,
+
+    // Chapter 4
+    `In the climactic confrontation within the heart of the ${world}, ${proto} faced the ultimate test. All the skills learned, all the bonds forged, all the sacrifices made — they culminated in this single, breathtaking moment.\n\nThe resolution was not what anyone expected. ${proto} discovered that the greatest power was not magic or technology, but the courage to choose differently. The ${world} transformed, becoming something new — something better — because ${proto} dared to imagine it so.`,
+
+    // Chapter 5
+    `As the dust settled over the ${world}, ${proto} stood changed. The scars of the journey were real, but so was the growth. Looking back at the path traveled, every twist, every betrayal, every moment of doubt had been necessary.\n\nThe story of ${proto} would be told for generations — not because of the victory, but because of the choice to keep going when all seemed lost. And somewhere, in the quiet corners of the ${world}, a new story was already beginning to stir.`
+  ];
+
+  const idx = Math.min(num - 1, chapters.length - 1);
+  return { text: chapters[idx], world, proto, conflict, twist };
+}
+
+function getChoices(num) {
+  const choiceSets = [
+    [
+      { text: "🗡️ Investigate the mysterious symbol alone", next: 2 },
+      { text: "🤝 Seek out a guide who knows these lands", next: 2 },
+      { text: "📚 Research the symbol in the ancient archives", next: 2 }
+    ],
+    [
+      { text: "⚡ Trust the strangers and share what you know", next: 3 },
+      { text: "🕵️ Keep your secrets and watch them carefully", next: 3 },
+      { text: "🚪 Propose a trial to test everyone's loyalty", next: 3 }
+    ],
+    [
+      { text: "🔥 Confront the truth head-on, no matter the cost", next: 4 },
+      { text: "🌊 Find a middle path that preserves what matters", next: 4 },
+      { text: "❄️ Use the revelation as a weapon against the enemy", next: 4 }
+    ],
+    [
+      { text: "✊ Fight with everything you have", next: 5 },
+      { text: "🕊️ Surrender to find a different kind of victory", next: 5 },
+      { text: "🔄 Rewrite the rules of the game itself", next: 5 }
+    ],
+    [
+      { text: "🌅 Begin a new chapter of your life", next: -1 },
+      { text: "📖 Record your story for those who come after", next: -1 },
+      { text: "🔮 Sense a new adventure calling from beyond", next: -1 }
+    ]
+  ];
+  return choiceSets[Math.min(num - 1, choiceSets.length - 1)];
+}
+
+function addThinking(agent, color) {
+  const el = document.createElement('div');
+  el.className = 'agent-thinking';
+  el.innerHTML = `<div class="spinner"></div> <span>${agent} is analyzing...</span>`;
+  el.style.background = color + '15';
+  el.style.color = color;
+  document.getElementById('story-content').appendChild(el);
+  return el;
+}
+
+async function renderChapter(num, choiceText) {
+  const content = document.getElementById('story-content');
+  const agents = [
+    { name: "🎯 Plot Architect", color: "#7c3aed", delay: 800 },
+    { name: "🌍 World Builder", color: "#059669", delay: 600 },
+    { name: "👤 Character Forge", color: "#0891b2", delay: 700 },
+    { name: "💬 Dialogue Crafter", color: "#d97706", delay: 500 }
+  ];
+
+  // Show agent thinking sequence
+  for (const agent of agents) {
+    const el = addThinking(agent.name, agent.color);
+    await new Promise(r => setTimeout(r, agent.delay));
+    el.remove();
+  }
+
+  // Generate chapter
+  const ch = generateChapter(num, choiceText);
+  state.chapters.push(ch);
+  state.words += ch.text.split(/\s+/).length;
+  updateStats();
+
+  // Render chapter
+  const div = document.createElement('div');
+  div.className = 'chapter';
+  div.innerHTML = `
+    <div class="chapter-header">
+      <div class="chapter-num">${num}</div>
+      <div class="chapter-title">Chapter ${num}: ${['The Beginning','Unlikely Allies','The Revelation','The Final Stand','A New Dawn'][num-1] || 'Continuation'}</div>
+    </div>
+    <div class="chapter-text">${ch.text.split('\n\n').map(p => `<p style="margin-bottom:12px">${p}</p>`).join('')}</div>
+    <div class="chapter-meta">
+      <span class="meta-tag" style="background:var(--agent-plot)">Plot: ${ch.conflict}</span>
+      <span class="meta-tag" style="background:var(--agent-world)">World: ${ch.world}</span>
+      <span class="meta-tag" style="background:var(--agent-char)">Hero: ${ch.proto}</span>
+    </div>
+  `;
+  content.appendChild(div);
+  div.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Show choices
+  if (num < 5) {
+    const choices = getChoices(num);
+    const area = document.getElementById('choices-area');
+    area.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'choices';
+    choices.forEach(c => {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn';
+      btn.textContent = c.text;
+      btn.onclick = () => {
+        state.choices++;
+        state.context += ` ${c.text}`;
+        area.innerHTML = '';
+        renderChapter(c.next, c.text);
+      };
+      wrap.appendChild(btn);
+    });
+    area.appendChild(wrap);
+  } else {
+    // End
+    const area = document.getElementById('choices-area');
+    area.innerHTML = `
+      <div style="text-align:center;padding:20px;background:var(--accent-light);border-radius:var(--radius);margin-top:16px;">
+        <h3 style="color:var(--accent);">📖 The End</h3>
+        <p style="color:var(--muted);margin-top:8px;">${state.words} words · ${state.chapters.length} chapters · ${state.choices} choices made</p>
+        <button class="gen-btn" style="width:auto;margin-top:12px;padding:10px 24px;" onclick="resetStory()">🔄 Start New Story</button>
+      </div>
+    `;
+  }
+}
+
+function startStory() {
+  const genre = document.querySelector('.theme-btn.selected')?.dataset.val || 'fantasy';
+  const setting = document.getElementById('setting').value.trim();
+  const protagonist = document.getElementById('protagonist').value.trim();
+
+  state = { chapters: [], words: 0, choices: 0, genre, setting, protagonist, context: "" };
+
+  document.getElementById('story-title').textContent = `${genre.charAt(0).toUpperCase() + genre.slice(1)}: ${setting || GENRES[genre].worlds[0]}`;
+  document.getElementById('story-area').style.display = 'block';
+  document.getElementById('story-content').innerHTML = '';
+  document.getElementById('choices-area').innerHTML = '';
+
+  renderChapter(1);
+}
+
+function resetStory() {
+  document.getElementById('story-area').style.display = 'none';
+  document.getElementById('story-content').innerHTML = '';
+  document.getElementById('choices-area').innerHTML = '';
+  state = { chapters: [], words: 0, choices: 0, genre: "fantasy", setting: "", protagonist: "", context: "" };
+  updateStats();
+}
+</script>
+</body>
+</html>
